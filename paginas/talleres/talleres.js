@@ -16,9 +16,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const receiptModal = document.getElementById('receiptModal');
     const receiptImage = document.getElementById('receiptImage');
     const closeReceipt = document.getElementById('closeReceipt');
-    
+    const viewEstadisticas = document.getElementById('view-estadisticas');
+
     let editingWorkshopId = null;
-    let catalogoTalleres = []; 
+    let catalogoTalleres = [];
+    let myChart = null;
 
     if(addNewWorkshopBtn) addNewWorkshopBtn.innerHTML = `<span>+</span> ${t('workshop.addNew')}`;
 
@@ -188,16 +190,95 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (error) { historyGridContainer.innerHTML = `<p>${t('workshop.error')}</p>`; }
     }
 
+    async function loadEstadisticas() {
+        const chartCanvas = document.getElementById('talleresChart');
+        if (!chartCanvas) return;
+
+        try {
+            const response = await fetchWithAuth(`${API_BASE_URL}/solicitudtaller/estadisticas`, { method: 'GET' });
+
+            if (!response.ok) throw new Error('Error cargando estadísticas');
+
+            const data = await response.json();
+
+            if (data && data.length > 0) {
+                renderChart(data);
+            } else {
+                chartCanvas.parentElement.innerHTML = '<h4>No hay datos disponibles para el gráfico.</h4>';
+            }
+
+        } catch (error) {
+            console.error("Error estadística:", error);
+            const chartContainer = chartCanvas ? chartCanvas.parentElement : viewEstadisticas;
+            if (chartContainer) chartContainer.innerHTML = '<h4>Error al cargar las estadísticas.</h4>';
+        }
+    }
+
+    function renderChart(data) {
+        const ctx = document.getElementById('talleresChart').getContext('2d');
+
+        const labels = data.map(item => item.nombreTaller);
+        const totalValues = data.map(item => item.total);
+        const completadosValues = data.map(item => item.completados);
+
+        // Destruir la instancia anterior del gráfico si existe
+        if (myChart) {
+            myChart.destroy();
+        }
+
+        myChart = new Chart(ctx, {
+            type: 'bar', // Gráfico de barras
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Total Solicitados',
+                        data: totalValues,
+                        backgroundColor: 'rgba(200, 200, 200, 0.6)',
+                        borderColor: '#999',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Completados',
+                        data: completadosValues,
+                        backgroundColor: 'rgba(28, 110, 62, 0.85)',
+                        borderColor: '#1C6E3E',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { stepSize: 1 }
+                    }
+                },
+                plugins: {
+                    legend: { display: true, position: 'top' },
+                    tooltip: { mode: 'index', intersect: false }
+                }
+            }
+        });
+    }
 
     document.querySelector('.workshops-nav').addEventListener('click', (e) => {
         if (e.target.matches('.nav-button')) {
             document.querySelectorAll('.nav-button').forEach(b => b.classList.remove('active'));
             e.target.classList.add('active');
             const view = e.target.dataset.view;
+
             document.getElementById('view-capacitaciones').classList.toggle('hidden', view !== 'capacitaciones');
             document.getElementById('view-historial').classList.toggle('hidden', view !== 'historial');
+            if (viewEstadisticas) viewEstadisticas.classList.toggle('hidden', view !== 'estadisticas');
             if (view === 'historial') {
                 document.querySelector('.filter-buttons .filter-btn[data-filter="todos"]').click();
+            }else if (view === 'estadisticas') {
+                loadEstadisticas();
             } else { fetchTalleresDisponibles(); }
         }
     });
