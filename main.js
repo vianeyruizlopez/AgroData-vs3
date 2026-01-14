@@ -1,7 +1,7 @@
-
+////probando mi nuevo git
 
 document.addEventListener("DOMContentLoaded", function () {
-    
+
 
     const loginForm = document.getElementById("loginForm");
     const emailInput = document.getElementById("email");
