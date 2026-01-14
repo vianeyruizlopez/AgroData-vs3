@@ -16,7 +16,11 @@ html, body { margin: 0; padding: 0; height: 100%; font-family: 'Montserrat', san
 
 /* --- CONTENEDOR DE CONTENIDO (ESTILO PANEL) --- */
 .content-container { max-width: 1200px; margin: 0 auto; background-color: #FFFFFF; border-radius: 12px; padding: 25px 35px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
-.container-header { padding-bottom: 15px; margin-bottom: 25px; border-bottom: 1px solid #E9ECEF; }
+.container-header {
+    flex-direction: row;
+    display: flex;
+    justify-content: space-between;
+    padding-bottom: 15px; margin-bottom: 25px; border-bottom: 1px solid #E9ECEF; }
 .container-header h4 { font-size: 22px; font-weight: 600; margin: 0; }
 .container-header p { font-size: 14px; color: #666; margin: 5px 0 0 0; }
 
@@ -117,3 +121,10 @@ html, body { margin: 0; padding: 0; height: 100%; font-family: 'Montserrat', san
 .client-card.open .toggle-icon {
     transform: rotate(180deg);
 }
+/* Botones Generales */
+.btn { border: none; padding: 10px 25px; border-radius: 20px; font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+.btn-primary { background-color: #1C6E3E; color: #FFFFFF; }
+.btn-secondary { background-color: #F0F0F0; color: #333; border: 1px solid #CCC; }
+.btn-danger { background-color: #D9534F; color: #FFFFFF; }
+.btn-delete { background-color: transparent; color: #D9534F; border: 1px solid #D9534F; }

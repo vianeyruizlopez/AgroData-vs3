@@ -1,34 +1,29 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    // ===============================================
-    // --- 1. CONFIGURACIÓN INICIAL Y VERIFICACIÓN DE SESIÓN ---
-    // ===============================================
-    
-    // Asegúrate de que esto coincida con tu backend (7000)
-    const API_BASE_URL = "http://localhost:7000"; 
 
     function getFechaLocalParaJava() {
         const date = new Date();
-        
-        // Función interna para asegurar dos dígitos (ej: 9 -> "09")
         const pad = (num) => String(num).padStart(2, '0');
-
         const YYYY = date.getFullYear();
-        const MM = pad(date.getMonth() + 1); // getMonth() es 0-indexado
+        const MM = pad(date.getMonth() + 1); 
         const DD = pad(date.getDate());
-        
         const HH = pad(date.getHours());
         const MIN = pad(date.getMinutes());
         const SS = pad(date.getSeconds());
-
-        // Formato exacto requerido por @JsonFormat
         return `${YYYY}-${MM}-${DD}T${HH}:${MIN}:${SS}`;
     }
+    
 
-    // Obtenemos el usuario guardado en localStorage
+    function getTodayString() {
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = String(today.getMonth() + 1).padStart(2, '0');
+        const day = String(today.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
     const authString = localStorage.getItem('usuarioActual');
     const usuarioActual = authString ? JSON.parse(authString) : null;
 
-    // Validar el objeto de usuario
     if (!usuarioActual || !usuarioActual.id || !usuarioActual.rol || !usuarioActual.token) {
         console.error("No se encontró 'usuarioActual' o está incompleto. Redirigiendo a login.");
         localStorage.clear();
@@ -37,10 +32,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
     
-    // Usar las variables del objeto
     const userId = usuarioActual.id;     
     const userRol = usuarioActual.rol;
-    const authToken = usuarioActual.token; // <--- Token para la API
+    const authToken = usuarioActual.token; 
 
     console.log(`Usuario autenticado: ID ${userId}, Rol ${userRol}`);
 
@@ -50,115 +44,71 @@ document.addEventListener('DOMContentLoaded', async () => {
     let catalogoRiego = [];
 
     
-    // ===============================================
-    // --- 2. FUNCIONES HELPER (API y Notificaciones) ---
-    // ===============================================
 
-    /**
-     * Función 'fetch' personalizada que añade automáticamente el token
-     * y las cabeceras necesarias.
-     */
+
     async function fetchWithCors(url, options = {}) {
-        // Preparar headers por defecto
         const defaultHeaders = {
             'Authorization': `Bearer ${authToken}`,
-            'confirmado': 'true' // Requerido por algunas de tus rutas
+            'confirmado': 'true' 
         };
-
-        // Si options.headers existe, fusionarlo con los headers por defecto
         let finalHeaders = defaultHeaders;
         if (options.headers && typeof options.headers === 'object') {
-            finalHeaders = {
-                ...defaultHeaders,
-                ...options.headers
-            };
+            finalHeaders = { ...defaultHeaders, ...options.headers };
         }
-
-        // Crear las opciones finales
-        const finalOptions = {
-            ...options,
-            headers: finalHeaders
-        };
-
-        console.log("Fetch request:", {
-            url: url,
-            method: finalOptions.method || 'GET',
-            headers: finalHeaders
-        });
-
+        const finalOptions = { ...options, headers: finalHeaders };
         const response = await fetch(url, finalOptions);
         return response;
     }
 
-    /**
-     * Busca las notificaciones del agricultor desde la API.
-     */
     async function fetchNotificaciones(token) {
         console.log("Cargando notificaciones...");
         try {
-            // Usamos fetchWithCors para enviar el token automáticamente
-            const response = await fetchWithCors(`${API_BASE_URL}/notificacionesagricultor`, {
-                method: 'GET'
-            });
-
+            const response = await fetchWithCors(`${API_BASE_URL}/notificacionesagricultor`, { method: 'GET' });
             if (!response.ok) {
                 console.error(`Error de API al cargar notificaciones: ${response.status} ${response.statusText}`);
                 throw new Error('No se pudo conectar a la API de notificaciones');
             }
-
-            const notificaciones = await response.json();
-            console.log("Notificaciones recibidas:", notificaciones);
-            return notificaciones;
-
+            return await response.json();
         } catch (error) {
             console.error('Error fatal al cargar notificaciones:', error);
-            return []; // Devuelve un array vacío en caso de error
+            return []; 
         }
     }
 
-    /**
-     * Renderiza las notificaciones en el contenedor HTML (ID: notificationsList).
-     */
     function renderNotificaciones(notificaciones) {
         const container = document.getElementById('notificationsList');
-        if (!container) {
-            console.warn('No se encontró #notificationsList en el DOM');
-            return;
-        }
+        if (!container) return;
 
         if (notificaciones.length === 0) {
-            container.innerHTML = '<p class="empty-state">No tienes notificaciones pendientes.</p>';
+            container.innerHTML = `<p class="empty-state">${t('clientDash.noPendingNotifications')}</p>`;
             return;
         }
 
-        container.innerHTML = ''; // Limpiar el contenedor
-        
+        container.innerHTML = ''; 
         notificaciones.forEach(notif => {
             const tipo = notif.tipoNotificacion;
             const estado = notif.nombreEstado;
             const id = notif.idNotificacion;
-            
             let textoTipo = 'Notificación';
-            let claseTipo = ''; // Para el estilo
 
             switch (tipo) {
-                case 'asesoria': textoTipo = 'Asesoría'; claseTipo = 'type-asesoria'; break;
-                case 'taller': textoTipo = 'Taller'; claseTipo = 'type-taller'; break;
-                case 'tarea': textoTipo = 'Tarea'; claseTipo = 'type-tarea'; break;
+                case 'asesoria': textoTipo = t('service.advisory'); break;
+                case 'taller': textoTipo = t('service.workshop'); break;
+                case 'tarea': textoTipo = t('service.task'); break;
+                default: textoTipo = t('common.notification'); break;
             }
 
             const item = document.createElement('div');
             item.className = 'notification-item'; 
             item.setAttribute('data-id', id);
 
-            // ⭐ ¡AQUÍ ESTÁ EL CAMBIO! (ID eliminado)
             item.innerHTML = `
                 <div class="notification-text">
-                    ¡Tu <strong>${textoTipo}</strong> ha cambiado de estado a: <strong>${estado}</strong>!
+                    ${t('clientDash.notificationPrefix')} <strong>${textoTipo}</strong> ${t('clientDash.notificationChanged')} <strong>${estado}</strong>!
                 </div>
                 <div class="notification-actions">
-                    <button class="btn btn-primary btn-goto" data-type="${tipo}" data-id="${id}">Ir a Solicitudes</button>
-                    <button class="btn btn-danger btn-discard" data-id="${id}">Descartar</button>
+                    <button class="btn btn-primary btn-goto" data-type="${tipo}" data-id="${id}">${t('clientDash.goToRequests')}</button>
+                    <button class="btn btn-danger btn-discard" data-id="${id}">${t('clientDash.discard')}</button>
                 </div>
             `;
             container.appendChild(item);
@@ -166,93 +116,52 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 
-    // ===============================================
-    // --- 3. CARGA INICIAL DE DATOS ---
-    // ===============================================
     
     try {
         console.log("Iniciando carga de datos...");
-        
-        // ⭐ Cargar perfil de usuario
         const responseUser = await fetch(`${API_BASE_URL}/perfil/${userId}`, {   
             method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${authToken}`,
-            }
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` }
         });
 
-        console.log("Response de perfil:", responseUser.status, responseUser.statusText);
-
-        if (!responseUser.ok) {
-            throw new Error(`Error de API al cargar perfil: ${responseUser.status} ${responseUser.statusText}`);
-        }
+        if (!responseUser.ok) throw new Error(`Error de API al cargar perfil: ${responseUser.status}`);
         
         currentUser = await responseUser.json();
         currentUser.id = currentUser.idUsuario || userId;
-        console.log("✓ Perfil de usuario cargado:", currentUser);
 
-        // --- ¡NUEVO! Cargar Notificaciones ---
         const notificaciones = await fetchNotificaciones(authToken);
         renderNotificaciones(notificaciones);
-        // --- Fin Carga Notificaciones ---
-
-        // === CARGAR CATÁLOGOS ===
         await loadCatalogos();
 
     }  catch (error) {
         console.error('❌ Error en la inicialización:', error);
-        // Si falla la carga inicial (ej. token expirado), redirigir
         localStorage.clear();
         sessionStorage.clear();
         window.location.href = '/index.html';
         return;
     }
 
-    // --- FUNCIÓN PARA CARGAR CATÁLOGOS ---
     async function loadCatalogos() {
         try {
-            console.log("Cargando catálogos...");
-
-            // Cargar Cultivos (API pública)
             const resCultivos = await fetch(`${API_BASE_URL}/catalogo/cultivos`);
             if (resCultivos.ok) {
                 catalogoCultivos = await resCultivos.json();
-                console.log("✓ Cultivos cargados:", catalogoCultivos.length);
-                renderCultivosList(); // Renderiza en el form de asesoría
+                renderCultivosList(); 
             }
+            const resTalleres = await fetchWithCors(`${API_BASE_URL}/talleres`, { method: 'GET' });
+            if (resTalleres.ok) catalogoTalleres = await resTalleres.json();
 
-            // Cargar Talleres (API protegida)
-            // Usamos fetchWithCors para enviar el token
-            const resTalleres = await fetchWithCors(`${API_BASE_URL}/talleres`, {
-                method: 'GET'
-            });
-            if (resTalleres.ok) {
-                catalogoTalleres = await resTalleres.json();
-                console.log("✓ Talleres cargados:", catalogoTalleres.length);
-            }
-
-            // Cargar Tipos de Riego (API pública)
             const resRiego = await fetch(`${API_BASE_URL}/catalogo/tipoterreno`);
-            if (resRiego.ok) {
-                catalogoRiego = await resRiego.json();
-                console.log("✓ Tipos de riego cargados:", catalogoRiego.length);
-            }
+            if (resRiego.ok) catalogoRiego = await resRiego.json();
             
         } catch (err) {
             console.error("Error general cargando catálogos:", err);
         }
     }
 
-    /**
-     * Renderiza la lista de cultivos para seleccionar en Asesorías
-     */
     function renderCultivosList() {
         const container = document.querySelector('#asesoria-form-view .asesoria-selection-view .options-group');
-        if (!container) {
-            console.warn("No se encontró '.options-group' para renderizar cultivos.");
-            return;
-        }
+        if (!container) return;
         container.innerHTML = '';
         
         catalogoCultivos.forEach(cultivo => {
@@ -265,33 +174,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // ===============================================
-    // --- 4. ELEMENTOS DEL DOM Y LÓGICA DE VISTAS ---
-    // ===============================================
+
     
-    // Vistas principales
     const initialView = document.getElementById('initial-view');
     const asesoriaFormView = document.getElementById('asesoria-form-view');
     const talleresFlowView = document.getElementById('talleres-flow-view');
-    
-    // Mensaje de bienvenida
     const welcomeMessage = document.getElementById('welcomeMessage');
-    
-    // Modales (ya definidos en HTML)
     const successModal = document.getElementById('successModal');
     const modalTitle = document.getElementById('modalTitle');
     const modalMessage = document.getElementById('modalMessage');
     const modalAceptar = document.getElementById('modalAceptar');
-    
-    // Modal de Notificaciones (¡NUEVO!)
     const confirmationModal = document.getElementById('confirmationModal');
     const cancelDiscardBtn = document.getElementById('cancelDiscard');
     const confirmDiscardBtn = document.getElementById('confirmDiscard');
     const notificationsList = document.getElementById('notificationsList');
-    let notificationToDiscard = null; // Para guardar la notificación a eliminar
+    let notificationToDiscard = null; 
 
     if (welcomeMessage && currentUser) {
-        welcomeMessage.textContent = `Bienvenido, ${currentUser.nombre || 'Usuario'}`;
+        welcomeMessage.textContent = `${t('greeting.welcome')}, ${currentUser.nombre || t('common.user')}`;
     }
 
     function showView(viewToShow) {
@@ -301,45 +201,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (viewToShow) viewToShow.classList.remove('hidden');
     }
 
-    // ===============================================
-    // --- 5. LÓGICA PARA DESCARTAR NOTIFICACIONES ---
-    // ===============================================
+
     
-    // Escuchamos clics en la lista de notificaciones (definida en tu HTML)
     if (notificationsList) {
         notificationsList.addEventListener('click', (e) => {
-            
-            // ⭐ LÓGICA ACTUALIZADA PARA MANEJAR AMBOS BOTONES
-            
-            // 1. Handle "Descartar"
             if (e.target.classList.contains('btn-discard')) {
                 notificationToDiscard = e.target.closest('.notification-item');
                 if (confirmationModal) confirmationModal.classList.remove('hidden');
             }
-
-            // 2. Handle "Ir a Solicitudes"
             else if (e.target.classList.contains('btn-goto')) {
                 const button = e.target;
                 const tipo = button.dataset.type;
                 
-                // Lógica de redirección
-                console.log(`Redirigiendo a la sección: ${tipo}`);
-                
                 if (tipo === 'asesoria' || tipo === 'tarea') {
-                    // Ambas van a la misma página (proyectos)
-                    window.location.href = '/paginas/proyectoCliente/proyectoCliente.html'; 
+                    window.location.href = '/paginas/proyectoCliente/proyectos-lista.html'; 
                 } else if (tipo === 'taller') {
-                    // Taller va a su historial
                     window.location.href = '/paginas/talleresCliente/talleres-historial.html';
                 } else {
-                    // Fallback por si acaso
-                    window.location.href = '/paginas/proyectoCliente/proyectoCliente.html';
+                    window.location.href = '/paginas/proyectoCliente/proyectos-lista.html';
                 }
             }
         });
     }
 
-    // Acción del botón "Cancelar" en el modal
     if (cancelDiscardBtn) {
         cancelDiscardBtn.addEventListener('click', () => {
             if (confirmationModal) confirmationModal.classList.add('hidden');
@@ -347,13 +231,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Acción del botón "Confirmar Descartar" en el modal
     if (confirmDiscardBtn) {
         confirmDiscardBtn.addEventListener('click', () => {
             if (notificationToDiscard) {
-                notificationToDiscard.remove(); // Elimina del DOM
+                notificationToDiscard.remove(); 
                 if (notificationsList.children.length === 0) {
-                    notificationsList.innerHTML = '<p class="empty-state">No tienes notificaciones pendientes.</p>';
+                    notificationsList.innerHTML = `<p class="empty-state">${t('clientDash.noPendingNotifications')}</p>`;
                 }
             }
             if (confirmationModal) confirmationModal.classList.add('hidden');
@@ -361,9 +244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // ===============================================
-    // --- 6. LÓGICA DE ASESORÍAS ---
-    // ===============================================
+
 
     const showAsesoriaFormBtn = document.getElementById('show-asesoria-form');
     const asesoriaSelectionView = document.querySelector('#asesoria-form-view .asesoria-selection-view');
@@ -372,37 +253,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     const backToAsesoriaSelectionBtn = document.querySelector('#asesoria-form-view .back-to-selection');
     const asesoriaForm = document.querySelector('#asesoria-form-view .asesoriaForm');
 
-    // Botón "Cancelar" (busca todos los que tengan esa clase)
     document.querySelectorAll('.cancel-flow').forEach(btn => {
         btn.addEventListener('click', () => showView(initialView));
     });
 
     let asesoriaSelectedCultivos = [];
-    let asesoriaFormDataStore = {};
+    let singleAsesoriaFormData = {}; 
 
     if (showAsesoriaFormBtn) {
         showAsesoriaFormBtn.addEventListener('click', () => {
             showView(asesoriaFormView);
             if (asesoriaSelectionView) asesoriaSelectionView.classList.remove('hidden');
             if (asesoriaFormDetailsView) asesoriaFormDetailsView.classList.add('hidden');
-            renderCultivosList(); // Asegura que la lista de cultivos esté fresca
+            renderCultivosList(); 
         });
     }
 
     if (continueToAsesoriaFormBtn) {
         continueToAsesoriaFormBtn.addEventListener('click', () => {
             const checkboxes = asesoriaSelectionView.querySelectorAll('input[name="cultivo-select"]:checked');
-            
-            asesoriaSelectedCultivos = Array.from(checkboxes).map(cb => ({
-                id: parseInt(cb.value),
-                nombre: cb.dataset.nombre 
-            }));
+            asesoriaSelectedCultivos = Array.from(checkboxes).map(cb => ({ id: parseInt(cb.value), nombre: cb.dataset.nombre }));
 
             if (asesoriaSelectedCultivos.length === 0 || asesoriaSelectedCultivos.length > 3) {
-                alert('Debes seleccionar entre 1 y 3 cultivos.');
+                alert(t('clientDash.selectCrops'));
                 return;
             }
-            generateAsesoriaFormTabs();
+            generateSingleAsesoriaForm(asesoriaSelectedCultivos);
             asesoriaSelectionView.classList.add('hidden');
             asesoriaFormDetailsView.classList.remove('hidden');
         });
@@ -412,223 +288,160 @@ document.addEventListener('DOMContentLoaded', async () => {
         backToAsesoriaSelectionBtn.addEventListener('click', () => {
             asesoriaFormDetailsView.classList.add('hidden');
             asesoriaSelectionView.classList.remove('hidden');
-            const tabNav = asesoriaFormDetailsView.querySelector('.tab-nav');
-            const tabContent = asesoriaForm.querySelector('.tab-content');
-            if (tabNav) tabNav.innerHTML = '';
-            if (tabContent) tabContent.innerHTML = '';
-            asesoriaFormDataStore = {};
+            const formContentContainer = asesoriaForm.querySelector('#single-asesoria-form-content');
+            if (formContentContainer) formContentContainer.innerHTML = '';
+            singleAsesoriaFormData = {}; 
         });
     }
+    
+    function generateSingleAsesoriaForm(selectedCultivos) {
+        const formContentContainer = asesoriaFormDetailsView.querySelector('#single-asesoria-form-content');
+        if (!formContentContainer) return;
 
-    function generateAsesoriaFormTabs() {
-        const tabNav = asesoriaFormDetailsView.querySelector('.tab-nav');
-        const tabContent = asesoriaForm.querySelector('.tab-content');
-        tabNav.innerHTML = '';
-        tabContent.innerHTML = '';
-        asesoriaFormDataStore = {};
+        const riegoOptions = catalogoRiego.map(riego => `<option value="${riego.idRiego}">${riego.nombreRiego}</option>`).join('');
+        const cultivosNombres = selectedCultivos.map(c => c.nombre).join(', ');
+        const headerP = asesoriaFormDetailsView.querySelector('.form-header p');
+        if(headerP) headerP.innerHTML = `${t('form.step2Details')} <strong>${cultivosNombres}</strong>`;
 
-        asesoriaSelectedCultivos.forEach((cultivo, index) => {
-            const normalized = cultivo.nombre.replace(/\s+/g, '-');
-            const cultivoKey = cultivo.nombre;
-
-            const pane = document.createElement('div');
-            pane.id = `asesoria-tab-${normalized}`;
-            pane.className = `tab-pane ${index === 0 ? 'active' : ''}`;
-            
-            pane.innerHTML = createAsesoriaFormFields(normalized, cultivoKey);
-            tabContent.appendChild(pane);
-
-            const tabButton = document.createElement('button');
-            tabButton.type = 'button';
-            tabButton.className = `tab-btn ${index === 0 ? 'active' : ''}`;
-            tabButton.textContent = cultivo.nombre;
-            
-            tabButton.addEventListener('click', () => {
-                tabNav.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                tabContent.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-                tabButton.classList.add('active');
-                pane.classList.add('active');
-            });
-
-            tabNav.appendChild(tabButton);
-
-            asesoriaFormDataStore[cultivoKey] = { contacto: currentUser.telefono || '' };
-        });
-
+        formContentContainer.innerHTML = createSingleAsesoriaFormFields(riegoOptions);
+        singleAsesoriaFormData = {
+            superficie: '', ubicacion: '', tipoRiego: '',
+            utilizaMaquinaria: 'No', maquinariaNombre: '',
+            tienePlaga: 'No', plagaDescripcion: '', motivo: '',
+            contacto: currentUser.telefono || ''
+        };
         addAsesoriaInputListeners();
     }
-
-    function createAsesoriaFormFields(normalized, cultivoLabel) {
-        const riegoOptions = catalogoRiego.map(riego => 
-            `<option value="${riego.idRiego}">${riego.nombreRiego}</option>`
-        ).join('');
-
+    
+    function createSingleAsesoriaFormFields(riegoOptions) {
         return `
-            <div class="form-group">
-                <label for="superficie-${normalized}">Superficie (Hectáreas):</label>
-                <input type="text" id="superficie-${normalized}" placeholder="Ej: 5.5" required data-field="superficie" data-key="${cultivoLabel}">
-            </div>
-            <div class="form-group">
-                <label for="ubicacion-${normalized}">Ubicación del Terreno:</label>
-                <input type="text" id="ubicacion-${normalized}" placeholder="Ej: San Cristóbal, Chiapas" required data-field="ubicacion" data-key="${cultivoLabel}">
-            </div>
-            
-            <div class="form-group">
-                <label for="tipoRiego-${normalized}">Tipo de Riego:</label>
-                <select id="tipoRiego-${normalized}" required data-field="tipoRiego" data-key="${cultivoLabel}">
-                    <option value="">Seleccione...</option>
-                    ${riegoOptions}
-                </select>
-            </div>
-
-            <div class="form-group">
-                <label>¿Utiliza maquinaria?</label>
-                <div class="options-group">
-                    <label class="option-control"><input type="radio" name="maquinaria-${normalized}" value="Si" data-key="${cultivoLabel}"><span class="visual"></span> Sí</label>
-                    <label class="option-control"><input type="radio" name="maquinaria-${normalized}" value="No" checked data-key="${cultivoLabel}"><span class="visual"></span> No</label>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="superficie">${t('form.surfaceTotal')}</label>
+                    <input type="number" step="0.01" min="0.01" id="superficie" placeholder="${t('form.surfaceExample')}" required>
+                </div>
+                <div class="form-group">
+                    <label for="ubicacion">${t('form.terrainLocation')}</label>
+                    <input type="text" id="ubicacion" placeholder="${t('form.locationExample')}" required>
+                </div>
+                <div class="form-group">
+                    <label for="tipoRiego">${t('form.irrigationType')}</label>
+                    <select id="tipoRiego" required>
+                        <option value="">${t('form.selectOption')}</option>
+                        ${riegoOptions}
+                    </select>
                 </div>
             </div>
-            <div id="maquinariaInfo-${normalized}" class="form-group hidden">
-                <label for="maquinariaNombre-${normalized}">Nombre de la maquinaria:</label>
-                <textarea id="maquinariaNombre-${normalized}" data-field="maquinariaDetalle" data-key="${cultivoLabel}"></textarea>
-            </div>
             <div class="form-group">
-                <label>¿Tiene alguna plaga registrada?</label>
+                <label>${t('form.usesMachinery')}</label>
                 <div class="options-group">
-                    <label class="option-control"><input type="radio" name="plaga-${normalized}" value="Si" data-key="${cultivoLabel}"><span class="visual"></span> Sí</label>
-                    <label class="option-control"><input type="radio" name="plaga-${normalized}" value="No" checked data-key="${cultivoLabel}"><span class="visual"></span> No</label>
+                    <label class="option-control"><input type="radio" name="maquinaria" value="Si" required><span class="visual"></span> ${t('form.yes')}</label>
+                    <label class="option-control"><input type="radio" name="maquinaria" value="No" checked><span class="visual"></span> ${t('form.no')}</label>
                 </div>
             </div>
-            <div id="plagaInfo-${normalized}" class="form-group hidden">
-                <label for="plagaDescripcion-${normalized}">Descripción de la plaga:</label>
-                <textarea id="plagaDescripcion-${normalized}" data-field="plagaDetalle" data-key="${cultivoLabel}"></textarea>
+            <div id="maquinariaInfo" class="form-group hidden">
+                <label for="maquinariaNombre">${t('form.machineryName')}</label>
+                <textarea id="maquinariaNombre"></textarea>
             </div>
             <div class="form-group">
-                <label for="motivo-${normalized}">Motivo de la asesoría:</label>
-                <textarea id="motivo-${normalized}" required data-field="motivo" data-key="${cultivoLabel}"></textarea>
+                <label>${t('form.hasPlague')}</label>
+                <div class="options-group">
+                    <label class="option-control"><input type="radio" name="plaga" value="Si" required><span class="visual"></span> ${t('form.yes')}</label>
+                    <label class="option-control"><input type="radio" name="plaga" value="No" checked><span class="visual"></span> ${t('form.no')}</label>
+                </div>
+            </div>
+            <div id="plagaInfo" class="form-group hidden">
+                <label for="plagaDescripcion">${t('form.plagueDescription')}</label>
+                <textarea id="plagaDescripcion"></textarea>
+            </div>
+            <div class="form-group full-width">
+                <label for="motivo">${t('form.advisoryReason')}</label>
+                <textarea id="motivo" required></textarea>
             </div>
         `;
     }
-
+    
     function addAsesoriaInputListeners() {
-        const tabContent = asesoriaForm.querySelector('.tab-content');
-        
-        tabContent.addEventListener('input', (e) => {
-            const key = e.target.dataset.key;
-            const field = e.target.dataset.field;
-            if (key && field) {
-                if (!asesoriaFormDataStore[key]) asesoriaFormDataStore[key] = {};
-                asesoriaFormDataStore[key][field] = e.target.value;
-            }
+        const formContent = asesoriaForm.querySelector('#single-asesoria-form-content');
+        formContent.addEventListener('input', (e) => {
+            const target = e.target;
+            if (target.id) singleAsesoriaFormData[target.id] = target.value;
         });
-
-        tabContent.addEventListener('change', (e) => {
-            const key = e.target.dataset.key;
-            const pane = e.target.closest('.tab-pane');
-            if (!pane || !key) return;
-
-            if (e.target.name && e.target.name.startsWith('maquinaria-')) {
-                const normalized = e.target.name.substring('maquinaria-'.length);
-                const maquinariaInfo = pane.querySelector(`#maquinariaInfo-${normalized}`);
-                if (maquinariaInfo) maquinariaInfo.classList.toggle('hidden', e.target.value !== 'Si');
-                if (!asesoriaFormDataStore[key]) asesoriaFormDataStore[key] = {};
-                asesoriaFormDataStore[key]['utilizaMaquinaria'] = e.target.value;
+        formContent.addEventListener('change', (e) => {
+            const target = e.target;
+            if (target.name === 'maquinaria') {
+                const maquinariaInfo = document.getElementById('maquinariaInfo');
+                if (maquinariaInfo) maquinariaInfo.classList.toggle('hidden', target.value !== 'Si');
+                singleAsesoriaFormData.utilizaMaquinaria = target.value;
             }
-            if (e.target.name && e.target.name.startsWith('plaga-')) {
-                const normalized = e.target.name.substring('plaga-'.length);
-                const plagaInfo = pane.querySelector(`#plagaInfo-${normalized}`);
-                if (plagaInfo) plagaInfo.classList.toggle('hidden', e.target.value !== 'Si');
-                if (!asesoriaFormDataStore[key]) asesoriaFormDataStore[key] = {};
-                asesoriaFormDataStore[key]['tienePlaga'] = e.target.value;
+            if (target.name === 'plaga') {
+                const plagaInfo = document.getElementById('plagaInfo');
+                if (plagaInfo) plagaInfo.classList.toggle('hidden', target.value !== 'Si');
+                singleAsesoriaFormData.tienePlaga = target.value;
             }
-            if (e.target.dataset.field === 'tipoRiego') {
-                if (!asesoriaFormDataStore[key]) asesoriaFormDataStore[key] = {};
-                asesoriaFormDataStore[key]['tipoRiego'] = e.target.value;
-            }
+            if (target.id === 'tipoRiego') singleAsesoriaFormData.tipoRiego = target.value;
         });
     }
 
-    function validateAsesoriaForms() {
+    function validateSingleAsesoriaForm() {
         let allValid = true;
-        const panes = asesoriaForm.querySelectorAll('.tab-pane');
-        asesoriaForm.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+        asesoriaForm.querySelectorAll('input, select, textarea').forEach(el => el.classList.remove('input-error'));
 
-        panes.forEach(pane => {
-            const normalizedId = pane.id.substring('asesoria-tab-'.length);
+        const data = singleAsesoriaFormData;
+        const superficieInput = document.getElementById('superficie');
+        const ubicacionInput = document.getElementById('ubicacion');
+        const motivoInput = document.getElementById('motivo');
+        const riegoInput = document.getElementById('tipoRiego');
+        const maquinariaRadio = asesoriaForm.querySelector('input[name="maquinaria"]:checked');
+        const plagaRadio = asesoriaForm.querySelector('input[name="plaga"]:checked');
+        const maquinariaDetalleInput = document.getElementById('maquinariaNombre');
+        const plagaDetalleInput = document.getElementById('plagaDescripcion');
+        
+        const isSuperficieValid = superficieInput && !isNaN(parseFloat(superficieInput.value)) && parseFloat(superficieInput.value) > 0;
 
-            const superficieInput = pane.querySelector(`#superficie-${normalizedId}`);
-            const ubicacionInput = pane.querySelector(`#ubicacion-${normalizedId}`);
-            const motivoInput = pane.querySelector(`#motivo-${normalizedId}`);
-            const riegoInput = pane.querySelector(`#tipoRiego-${normalizedId}`);
+        if (!isSuperficieValid) { if (superficieInput) superficieInput.classList.add('input-error'); allValid = false; }
+        if (!ubicacionInput || !ubicacionInput.value.trim()) { if (ubicacionInput) ubicacionInput.classList.add('input-error'); allValid = false; }
+        if (!motivoInput || !motivoInput.value.trim()) { if (motivoInput) motivoInput.classList.add('input-error'); allValid = false; }
+        if (!riegoInput || !riegoInput.value.trim()) { if (riegoInput) riegoInput.classList.add('input-error'); allValid = false; }
 
-            if (!superficieInput || !superficieInput.value.trim() || isNaN(parseFloat(superficieInput.value))) {
-                superficieInput.classList.add('input-error'); allValid = false;
-            }
-            if (!ubicacionInput || !ubicacionInput.value.trim()) {
-                ubicacionInput.classList.add('input-error'); allValid = false;
-            }
-            if (!motivoInput || !motivoInput.value.trim()) {
-                motivoInput.classList.add('input-error'); allValid = false;
-            }
-            if (!riegoInput || !riegoInput.value.trim()) {
-                riegoInput.classList.add('input-error'); allValid = false;
-            }
-        });
-
-        if (!allValid) {
-            alert('Por favor, completa todos los campos obligatorios (Superficie, Ubicación, Riego y Motivo) en todas las pestañas de cultivo.');
+        if (maquinariaRadio && maquinariaRadio.value === 'Si' && (!maquinariaDetalleInput || !maquinariaDetalleInput.value.trim())) {
+            if (maquinariaDetalleInput) maquinariaDetalleInput.classList.add('input-error'); allValid = false;
         }
+        if (plagaRadio && plagaRadio.value === 'Si' && (!plagaDetalleInput || !plagaDetalleInput.value.trim())) {
+            if (plagaDetalleInput) plagaDetalleInput.classList.add('input-error'); allValid = false;
+        }
+
+        if (!allValid) alert(t('clientDash.completeFields'));
         return allValid;
     }
+
 
     if (asesoriaForm) {
         asesoriaForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!validateAsesoriaForms()) {
-                return;
-            }
+            if (!validateSingleAsesoriaForm()) return;
 
-            const primerCultivoKey = asesoriaSelectedCultivos[0].nombre;
-            const dataBase = asesoriaFormDataStore[primerCultivoKey];
-
-            const superficieTotal = asesoriaSelectedCultivos.reduce((total, cultivo) => {
-                const data = asesoriaFormDataStore[cultivo.nombre];
-                return total + parseFloat(data.superficie || 0);
-            }, 0);
-
-            const motivoAsesoria = asesoriaSelectedCultivos.map(cultivo => {
-                const data = asesoriaFormDataStore[cultivo.nombre];
-                return `${cultivo.nombre}: ${data.motivo || 'N/A'}`;
-            }).join('; ');
-
-            const cultivosParaApi = asesoriaSelectedCultivos.map(cultivo => ({
-                idCultivo: cultivo.id
-            }));
+            const data = singleAsesoriaFormData; 
+            const cultivosParaApi = asesoriaSelectedCultivos.map(cultivo => ({ idCultivo: cultivo.id }));
+            const cultivosNombres = asesoriaSelectedCultivos.map(c => c.nombre).join(', ');
+            const motivoConCultivos = `Cultivos: ${cultivosNombres}. Motivo General: ${data.motivo}`;
 
             const solicitudAPIS = {
                 idAgricultor: parseInt(currentUser.id),
-                idEstado: 1, // 1 = Pendiente
-                //fechaSolicitud: new Date().toISOString(),
+                idEstado: 1, 
                 fechaSolicitud: getFechaLocalParaJava(),
-                
-                superficieTotal: superficieTotal,
-                direccionTerreno: dataBase.ubicacion,
-                motivoAsesoria: motivoAsesoria,
-                tipoRiego: parseInt(dataBase.tipoRiego),
-
-                usoMaquinaria: dataBase.utilizaMaquinaria === 'Si',
-                tienePlaga: dataBase.tienePlaga === 'Si',
-
-                nombreMaquinaria: (dataBase.utilizaMaquinaria === 'Si') ? dataBase.maquinariaDetalle : null,
-                descripcionPlaga: (dataBase.tienePlaga === 'Si') ? dataBase.plagaDetalle : null,
-
+                superficieTotal: parseFloat(data.superficie),
+                direccionTerreno: data.ubicacion,
+                motivoAsesoria: motivoConCultivos,
+                tipoRiego: parseInt(data.tipoRiego),
+                usoMaquinaria: data.utilizaMaquinaria === 'Si',
+                tienePlaga: data.tienePlaga === 'Si',
+                nombreMaquinaria: (data.utilizaMaquinaria === 'Si') ? data.maquinariaNombre : null,
+                descripcionPlaga: (data.tienePlaga === 'Si') ? data.plagaDescripcion : null,
                 cultivos: cultivosParaApi
             };
 
-            console.log("Enviando Payload de Asesoría:", JSON.stringify(solicitudAPIS, null, 2));
-
             try {
-                // Usamos fetchWithCors para enviar la solicitud
                 const response = await fetchWithCors(`${API_BASE_URL}/solicitudasesoria`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -636,27 +449,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 if (response.ok || response.status === 201) {
-                    modalTitle.textContent = '¡Solicitud de Asesoría Enviada!';
-                    modalMessage.textContent = 'Tu solicitud ha sido recibida. Un agrónomo se pondrá en contacto contigo.';
+                    modalTitle.textContent = t('clientDash.advisoryRequestSent');
+                    modalMessage.textContent = t('clientDash.advisoryRequestMsg');
                 } else {
                     const errorText = await response.text();
-                    modalTitle.textContent = 'Error al Enviar Solicitud';
-                    modalMessage.textContent = `Hubo un error en la API: ${errorText || response.statusText}.`;
+                    modalTitle.textContent = t('clientDash.sendRequestError');
+                    modalMessage.textContent = `${t('error.apiError')} ${errorText || response.statusText}.`;
                 }
-
             } catch (error) {
-                console.error('Error de red al enviar solicitud de asesoría:', error);
-                modalTitle.textContent = 'Error de Conexión';
-                modalMessage.textContent = 'No se pudo conectar con el servidor. (Probable error de CORS)';
+                console.error('Error de red:', error);
+                modalTitle.textContent = t('clientDash.connectionError');
+                modalMessage.textContent = t('clientDash.connectionErrorMsg');
             }
-
             if(successModal) successModal.classList.remove('hidden');
         });
     }
 
-    // ===============================================
-    // --- 7. LÓGICA DE TALLERES ---
-    // ===============================================
+
 
     const showTalleresFlowBtn = document.getElementById('show-talleres-flow');
     const tallerSelectionView = document.getElementById('taller-selection-view');
@@ -671,7 +480,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function renderTalleresList() {
         if (!talleresListContainer) return;
-
         talleresListContainer.innerHTML = '';
         catalogoTalleres.forEach(taller => {
             const wrapper = document.createElement('div');
@@ -684,7 +492,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="taller-info">
                     <h4>${taller.nombreTaller}</h4> 
                     <p>${taller.descripcion}</p>
-                    <span>Costo: $${taller.costo ? taller.costo.toLocaleString() : 'N/A'}</span>
+                    <span>${t('form.cost')} $${taller.costo ? taller.costo.toLocaleString() : 'N/A'}</span>
                 </div>
             `;
             talleresListContainer.appendChild(wrapper);
@@ -692,10 +500,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function openTalleresFlow() {
-        renderTalleresList(); // Asegura que la lista de talleres esté fresca
+        renderTalleresList(); 
         showView(talleresFlowView);
         if (tallerSelectionView) tallerSelectionView.classList.remove('hidden');
         if (tallerFormView) tallerFormView.classList.add('hidden');
+
+
+        try {
+            document.getElementById('fecha').min = getTodayString();
+        } catch (e) {
+            console.warn("No se pudo setear la fecha mínima para el taller.");
+        }
     }
 
     if (showTalleresFlowBtn) {
@@ -710,7 +525,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         continueToTallerFormBtn.addEventListener('click', () => {
             const ids = Array.from(document.querySelectorAll('.taller-checkbox:checked')).map(cb => cb.dataset.id);
             if (ids.length === 0) {
-                alert('Por favor, selecciona al menos un taller.');
+                alert(t('clientDash.selectWorkshop'));
                 return;
             }
 
@@ -726,7 +541,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 montoTotal += taller.costo;
             });
 
-            if (montoTotalEl) montoTotalEl.textContent = `Monto Total: $${montoTotal.toLocaleString()}`;
+            if (montoTotalEl) montoTotalEl.textContent = `${t('clientDash.totalAmount')} $${montoTotal.toLocaleString()}`;
 
             if (tallerSelectionView) tallerSelectionView.classList.add('hidden');
             if (tallerFormView) tallerFormView.classList.remove('hidden');
@@ -746,14 +561,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             
             const fechaInput = document.getElementById('fecha');
             const direccionInput = document.getElementById('ubicacion');
-            const comentariosInput = document.getElementById('comentarios'); // Es opcional
+            const comentariosInput = document.getElementById('comentarios'); 
+            const today = getTodayString();
 
             if (!fechaInput.value || !direccionInput.value) {
-                alert('Por favor, complete todos los campos (Fecha y Ubicación).');
+                alert(t('clientDash.completeFieldsWorkshop'));
                 return;
             }
+            
+
+            if (fechaInput.value < today) {
+                alert(t('clientDash.invalidWorkshopDate'));
+                return;
+            }
+
             if (selectedTalleres.length === 0) {
-                alert('Error: no hay talleres seleccionados.');
+                alert(t('clientDash.noWorkshopsSelected'));
                 return;
             }
 
@@ -761,25 +584,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             let fallos = 0;
 
             for (const taller of selectedTalleres) {
-                
                 const solicitudAPIS = {
                     idAgricultor: parseInt(currentUser.id),
                     idTaller: taller.idTaller,
-                    
                     direccion: direccionInput.value,
                     comentario: comentariosInput ? comentariosInput.value : '',
-                    
                     fechaAplicarTaller: fechaInput.value,
-                    //fechaSolicitud: new Date().toISOString(),
                     fechaSolicitud: getFechaLocalParaJava(),
-                    
-                    idEstado: 1, // 1 = Pendiente
+                    idEstado: 1,
                     estadoPagoImagen: null,
                     fechaFin: null,
                 };
 
                 try {
-                    // Usamos fetchWithCors para enviar la solicitud
                     const response = await fetchWithCors(`${API_BASE_URL}/solicitudtaller`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -792,7 +609,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                         fallos++;
                         console.error(`Error al enviar taller ${taller.nombreTaller}:`, await response.text());
                     }
-
                 } catch (error) {
                     fallos++;
                     console.error(`Error de red al enviar taller ${taller.nombreTaller}:`, error);
@@ -800,37 +616,31 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             if (fallos === 0) {
-                modalTitle.textContent = '¡Solicitudes Enviadas!';
-                modalMessage.textContent = `Se enviaron ${exitos} solicitudes de taller correctamente.`;
+                modalTitle.textContent = t('clientDash.requestsSent');
+                modalMessage.textContent = t('clientDash.requestsSentSuccess').replace('{count}', exitos);
             } else if (exitos > 0) {
-                modalTitle.textContent = 'Solicitud Parcialmente Exitosa';
-                modalMessage.textContent = `Se enviaron ${exitos} solicitudes, pero ${fallos} fallaron.`;
+                modalTitle.textContent = t('clientDash.partialSuccess');
+                modalMessage.textContent = t('clientDash.partialSuccessMsg').replace('{success}', exitos).replace('{failed}', fallos);
             } else {
-                modalTitle.textContent = 'Error al Enviar Solicitudes';
-                modalMessage.textContent = 'No se pudo enviar ninguna solicitud. (Probable error de CORS).';
+                modalTitle.textContent = t('clientDash.sendError');
+                modalMessage.textContent = t('clientDash.sendErrorMsg');
             }
             
             if(successModal) successModal.classList.remove('hidden');
         });
     }
 
-    // ===============================================
-    // --- 8. LÓGICA DE MODALES Y NAVEGACIÓN ---
-    // ===============================================
 
-    // Modal de Aceptar (para flujos de Asesoría y Taller)
+
     if (modalAceptar) {
         modalAceptar.addEventListener('click', () => {
             if(successModal) successModal.classList.add('hidden');
-            showView(initialView); // Regresa al inicio después de aceptar
-            
-            // Limpia los formularios
+            showView(initialView);
             if (asesoriaForm) asesoriaForm.reset();
             if (tallerSolicitudForm) tallerSolicitudForm.reset();
         });
     }
 
-    // Navegación principal
     const navInicioLink = document.getElementById('nav-link-inicio');
     if (navInicioLink) {
         navInicioLink.addEventListener('click', (e) => {
@@ -839,6 +649,5 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // --- INICIALIZACIÓN DE LA VISTA ---
     showView(initialView);
 });

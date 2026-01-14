@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="nav.clients">AgroData - Clientes</title>
+    <link rel="stylesheet" href="administrarClientes.css">
+    <link rel="stylesheet" href="../../css/language-selector.css">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="page-wrapper">
+        <header class="top-header">
+            <div class="logo-container">
+                <img src="/Imagenes/log2.png" alt="Logo AgroData" class="logo">
+                <h1 data-i18n="app.name">AgroData</h1>
+            </div>
+            <div class="welcome-message">
+                <h2 id="welcomeMessage" data-i18n="welcome.agronomist">Bienvenido, Agrónomo</h2>
+            </div>
+        </header>
+
+       <nav class="navbar">
+            <ul>
+                <li><a href="/paginas/inicio/inicio.html"><img src="/Imagenes/home.png" class="nav-icon"> <span data-i18n="nav.home">Inicio</span></a></li>
+                <li><a href="/paginas/perfil/perfil.html"><img src="/Imagenes/user.png" class="nav-icon"> <span data-i18n="nav.profile">Perfil</span></a></li>
+                <li class="active"><a href="/paginas/clientes/clientes.html"><img src="/Imagenes/employees.png" class="nav-icon"> <span data-i18n="nav.clients">Clientes</span></a></li>
+                <li><a href="/paginas/proyectos/proyectos.html"><img src="/Imagenes/tree-sapling.png" class="nav-icon"> <span data-i18n="nav.projects">Proyectos</span></a></li>
+                <li><a href="/paginas/talleres/talleres.html"><img src="/Imagenes/wrench-alt.png" class="nav-icon"> <span data-i18n="nav.workshops">Talleres</span></a></li>
+                <li><a href="/paginas/solicitudes/solicitudes.html"><img src="/Imagenes/ballot-check.png" class="nav-icon"> <span data-i18n="nav.requests">Solicitudes</span></a></li>
+            </ul>
+        </nav>
+        <div id="ClienteModal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3 id="modalTitle" data-i18n="workshops.addNew"></h3>
+                <form id="clienteForm">
+                    <input type="text" id="idCliente" readonly hidden>
+                    <div class="form-group">
+                        <label for="clienteNombre" data-i18n="Nombre:">Nombre:</label>
+                        <input type="text" id="clienteNombre" data-i18n-placeholder="Nombre" placeholder="" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="clienteApellidoPaterno" data-i18n="Apellido paterno:">Apellido paterno:</label>
+                        <input type="text" id="clienteApellidoPaterno" data-i18n-placeholder="Apellido paterno" placeholder="" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="clienteApellidoMaterno" data-i18n="Apellido materno:">Apellido Paterno:</label>
+                        <input type="text" id="clienteApellidoMaterno" data-i18n-placeholder="Apellido materno" placeholder="" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="clienteCorreo" data-i18n="Correo:">Correo:</label>
+                        <input type="text" id="clienteCorreo" data-i18n-placeholder="Correo" placeholder="" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="clienteTelefono" data-i18n="Telefono:">Telefono:</label>
+                        <input type="text" id="clienteTelefono" data-i18n-placeholder="Telefono" placeholder="" required>
+                    </div>
+                </form>
+                <div class="modal-actions">
+                    <div class="main-actions">
+                        <button id="cancelCliente" class="btn btn-secondary" data-i18n="common.cancel">Cancelar</button>
+                        <button id="saveCliente" class="btn btn-primary" onclick="saveClienteFuntion()" data-i18n="common.save">Guardar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <main class="main-content">
+            <!-- Contenedor principal con el nuevo estilo de panel -->
+            <div class="content-container">
+                <div class="container-header">
+                    <a class="btn btn-secondary" href="/paginas/clientes/clientes.html">Regresar</a>
+                    <div>
+                        <h4 data-i18n="administrarCliente.title">Administrar clientes</h4>
+                        <p id="client-count" data-i18n="clients.loading">Cargando clientes...</p>
+                    </div>
+                </div>
+
+             <table>
+                 <thead>
+                 <tr>
+                     <td> Id</td>
+                     <td> Nombre</td>
+                     <td> Correo</td>
+                     <td> Número</td>
+                     <td> Acciones</td>
+                 </tr>
+                 </thead>
+                 <tbody id="client-grid">
+                 <tr>
+                     <td> 1</td>
+                     <td> Gisela Vianey Ruiz Lopez</td>
+                     <td> gisela@gmail.com</td>
+                     <td> 9532402594</td>
+                     <td>
+                         <button>eliminar</button>
+                         <button>editar</button>
+                     </td>
+                 </tr>
+                 </tbody>
+             </table>
+                <!-- La cuadrícula de clientes se generará aquí con JavaScript -->
+<!--                <div id="client-grid" class="client-grid">-->
+                    <!-- Ejemplo de cómo se vería una tarjeta (no la incluyas, es solo de referencia) -->
+                    <!-- 
+                    <div class="client-card">
+                        <div class="client-card-header"><h5>Juan Pérez</h5></div>
+                        <div class="client-info"> ... </div>
+                        <div class="more-details"> ... </div>
+                        <div class="toggle-details"> ... </div>
+                    </div>
+                    -->
+<!--                </div>-->
+            </div>
+        </main>
+    </div>
+    <script src="../../js/i18n.js"></script>
+    <script src="../../api-url.js"></script>
+    <script src="administrarClientes.js"></script>
+</body>
+</html>

@@ -1,398 +1,353 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    // --- URL DEL SERVIDOR y AUTENTICACIÓN ---
-    const API_BASE_URL = 'http://localhost:7000';
-    const authInfo = JSON.parse(localStorage.getItem('usuarioActual')); 
-
+    const authInfo = JSON.parse(localStorage.getItem('usuarioActual'));
     if (!authInfo || authInfo.rol !== 1 || !authInfo.token) {
-        console.error("Acceso denegado o sesión inválida. Redirigiendo a login.");
-        localStorage.clear();
-        window.location.href = '../../index.html';
-        return;
+        localStorage.clear(); window.location.href = '../../index.html'; return;
     }
-    
     const authToken = authInfo.token;
     
-    // --- Mapeo de Estados ---
-    // Estado 1 = Pendiente (no se muestra)
-    // Estado 2 = Aceptada (se muestra en el historial)
-    // Estado 3 = Rechazado (se muestra en la sección de rechazados)
-    // Estado 4 = Revisión (se muestra en la sección de revisión)
-    // Estado 5 = Completado (se muestra en la sección de completado)
-    const ESTADO_MAP = {
-        'all': 0, // Filtro especial
-        'aceptada': 2,      // Aceptada
-        'rechazado': 3,     // Rechazado
-        'revision': 4,      // Revisión
-        'completado': 5,    // Completado
-    };
-
-    // --- ELEMENTOS DEL DOM ---
     const workshopListContainer = document.getElementById('workshop-list');
     const historyGridContainer = document.getElementById('workshop-history-grid');
     const modal = document.getElementById('workshopModal');
     const deleteModal = document.getElementById('deleteConfirmationModal');
     const successModal = document.getElementById('successModal');
-    const receiptModal = document.getElementById('receiptModal');
     const workshopForm = document.getElementById('workshopForm');
     const welcomeMessage = document.getElementById('welcomeMessage');
-    
+    const addNewWorkshopBtn = document.getElementById('addNewWorkshopBtn');
+    const receiptModal = document.getElementById('receiptModal');
+    const receiptImage = document.getElementById('receiptImage');
+    const closeReceipt = document.getElementById('closeReceipt');
+    const viewEstadisticas = document.getElementById('view-estadisticas');
+
     let editingWorkshopId = null;
-    let catalogoTalleres = []; // Almacenará los talleres disponibles
+    let catalogoTalleres = [];
+    let myChart = null;
 
-    // --- FUNCIONES HELPER (API) ---
+    if(addNewWorkshopBtn) addNewWorkshopBtn.innerHTML = `<span>+</span> ${t('workshop.addNew')}`;
 
+    const addDays = (date, days) => { const r = new Date(date); r.setDate(r.getDate() + days); return r; };
     async function fetchWithAuth(url, options = {}) {
-        const headers = {
-            'Authorization': `Bearer ${authToken}`,
-            ...(options.headers || {})
-        };
-        const finalOptions = { ...options, headers };
-        return await fetch(url, finalOptions);
+        const headers = { 'Authorization': `Bearer ${authToken}`, ...(options.headers || {}) };
+        return await fetch(url, { ...options, headers });
     }
-    
-    const openModal = (m) => m.classList.remove('hidden');
-    const closeModal = (m) => m.classList.add('hidden');
-    const showSuccess = (message = "Cambios guardados") => { 
-        successModal.querySelector('h2').textContent = message;
-        openModal(successModal); 
-        setTimeout(() => closeModal(successModal), 2000); 
-    };
+    const openModalFunc = (m) => m.classList.remove('hidden');
+    const closeModalFunc = (m) => m.classList.add('hidden');
+    const showSuccess = () => { successModal.querySelector('h2').textContent = t('workshop.saved'); openModalFunc(successModal); setTimeout(() => closeModalFunc(successModal), 2000); };
 
-    /**
-     * Carga el nombre del usuario y actualiza el saludo.
-     */
     async function loadProfileAndGreeting() {
         try {
-            const response = await fetchWithAuth(`${API_BASE_URL}/perfil/${authInfo.id}`, { method: 'GET' });
-            if (response.ok) {
-                const user = await response.json();
-                if (welcomeMessage) welcomeMessage.textContent = `Bienvenido, ${user.nombre}`;
-            }
-        } catch (error) {
-            console.error('Error al cargar saludo:', error);
-        }
+            const res = await fetchWithAuth(`${API_BASE_URL}/perfil/${authInfo.id}`, { method: 'GET' });
+            if (res.ok) { const u = await res.json(); if(welcomeMessage) welcomeMessage.textContent = `${t('greeting.welcome')}, ${u.nombre}`; }
+        } catch (e) {}
     }
 
 
-    // --- 1. GESTIÓN DE TALLERES DISPONIBLES (CRUD) ---
-
-    /**
-     * Carga los talleres disponibles (Catálogo)
-     */
     async function fetchTalleresDisponibles() {
-        workshopListContainer.innerHTML = '<p class="loading-message">Cargando catálogo de talleres...</p>';
+        workshopListContainer.innerHTML = `<p>${t('workshop.loading')}</p>`;
         try {
-            const response = await fetchWithAuth(`${API_BASE_URL}/talleres/`, { method: 'GET' });
-            if (!response.ok) throw new Error("Error al cargar talleres.");
-            
-            catalogoTalleres = await response.json();
-            renderTalleresDisponibles();
-
-        } catch (error) {
-            console.error('Error fetching talleres disponibles:', error);
-            workshopListContainer.innerHTML = `<p class="error-message">Error de conexión con el servidor. (${error.message})</p>`;
-        }
+            const res = await fetchWithAuth(`${API_BASE_URL}/talleres/`, { method: 'GET' });
+            if (res.ok) { catalogoTalleres = await res.json(); renderTalleresDisponibles(); }
+        } catch (e) {}
     }
 
     const renderTalleresDisponibles = () => {
         workshopListContainer.innerHTML = '';
-        if (catalogoTalleres.length === 0) {
-            workshopListContainer.innerHTML = '<p>No hay talleres disponibles. ¡Agrega el primero!</p>';
-            return;
-        }
-        
         catalogoTalleres.forEach(taller => {
-            const item = document.createElement('div');
-            item.className = 'workshop-item';
-            
-            // Usamos el campo nombreEstadoVisual que calcula Taller.java
-            const estadoVisual = taller.nombreEstadoVisual || (taller.idEstado === 4 ? 'Completado' : (taller.idEstado === 1 || taller.idEstado === 5 ? 'Próximo' : 'En curso'));
-            
-            item.innerHTML = `
+            const div = document.createElement('div');
+            div.className = 'workshop-item';
+            div.innerHTML = `
                 <div class="workshop-header">
                     <h5>${taller.nombreTaller}</h5>
-                    <button class="btn btn-secondary btn-edit" data-id="${taller.idTaller}">Editar</button>
+                    <button class="btn btn-edit" data-id="${taller.idTaller}">${t('common.edit')}</button>
                 </div>
                 <p class="workshop-description">${taller.descripcion}</p>
-                <p class="workshop-cost">Costo: $${taller.costo ? taller.costo.toLocaleString() : '0'}</p>
-                <p class="workshop-status status-${estadoVisual.toLowerCase().replace(/ /g, '-')}" title="Estado en el catálogo">${estadoVisual}</p>
+                <p class="workshop-cost">${t('workshop.cost')} $${taller.costo.toLocaleString()}</p>
             `;
-            workshopListContainer.appendChild(item);
+            workshopListContainer.appendChild(div);
         });
     };
 
-    // --- Lógica del Modal (CRUD) ---
 
-    const openModalForEdit = (id) => {
-        editingWorkshopId = id;
-        const taller = catalogoTalleres.find(t => t.idTaller === id);
-        if (!taller) return;
-        modal.querySelector('#modalTitle').textContent = 'Editar Taller';
-        workshopForm.elements['workshopName'].value = taller.nombreTaller;
-        workshopForm.elements['workshopDescription'].value = taller.descripcion;
-        workshopForm.elements['workshopCost'].value = taller.costo;
-        document.getElementById('deleteWorkshopBtn').classList.remove('hidden');
-        openModal(modal);
-    };
-    
-    const openModalForNew = () => {
-        editingWorkshopId = null;
-        modal.querySelector('#modalTitle').textContent = 'Agregar Nuevo Taller';
-        workshopForm.reset();
-        document.getElementById('deleteWorkshopBtn').classList.add('hidden');
-        openModal(modal);
-    };
-
-    workshopForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        
-        const nombreTaller = workshopForm.elements['workshopName'].value.trim();
-        const descripcion = workshopForm.elements['workshopDescription'].value.trim();
-        const costo = parseFloat(workshopForm.elements['workshopCost'].value);
-        
-        const payload = {
-            nombreTaller,
-            descripcion,
-            costo,
-            idEstado: 1, // Por defecto, se crea como 'Próximo' o 'Pendiente'
-        };
-
-        const method = editingWorkshopId ? 'PUT' : 'POST';
-        const url = editingWorkshopId ? `${API_BASE_URL}/talleres/${editingWorkshopId}` : `${API_BASE_URL}/talleres/`;
-        
-        try {
-            const response = await fetchWithAuth(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                const errorText = await response.text();
-                throw new Error(`Error en API: ${errorText}`);
-            }
-
-            // Éxito:
-            await fetchTalleresDisponibles(); // Recargar la lista
-            closeModal(modal);
-            showSuccess(editingWorkshopId ? "Taller actualizado" : "Taller agregado con éxito");
-            
-        } catch (error) {
-            console.error(`Error ${method} taller:`, error);
-            alert(`Error al guardar: ${error.message}`);
-        }
-    });
-
-    document.getElementById('acceptDelete').addEventListener('click', async () => {
-        try {
-            const response = await fetchWithAuth(`${API_BASE_URL}/talleres/${editingWorkshopId}`, { method: 'DELETE' });
-            
-            if (!response.ok) {
-                const errorText = await response.text();
-                throw new Error(`Error en API: ${errorText}`);
-            }
-
-            await fetchTalleresDisponibles();
-            closeModal(deleteModal);
-            showSuccess("Taller eliminado");
-
-        } catch (error) {
-            console.error('Error DELETE taller:', error);
-            alert(`Error al eliminar: ${error.message}`);
-            closeModal(deleteModal);
-        }
-    });
-
-
-    // --- 2. HISTORIAL DE TALLERES (SOLICITUDES) ---
-
-    /**
-     * Carga el historial de solicitudes de talleres para el agrónomo.
-     * El Agrónomo ve TODAS las solicitudes según el filtro seleccionado.
-     */
-    async function fetchHistorialTalleres(filterEstadoId = 0) {
-        historyGridContainer.innerHTML = '<p class="loading-message">Cargando historial de solicitudes...</p>';
-        
-        try {
-            let url;
-            
-            if (filterEstadoId === 0) {
-                // Cargar todos
-                url = `${API_BASE_URL}/solicitudtaller`;
-            } else {
-                // Filtrar por estado específico
-                url = `${API_BASE_URL}/getTallerForStatus/${filterEstadoId}`;
-            }
-
-            const response = await fetchWithAuth(url, { method: 'GET' });
-            if (!response.ok) throw new Error("Error al cargar historial.");
-
-            const historialData = await response.json();
-            renderHistorialTalleres(historialData, filterEstadoId);
-
-        } catch (error) {
-            console.error('Error fetching historial:', error);
-            historyGridContainer.innerHTML = `<p class="error-message">Error de conexión o permisos. (${error.message})</p>`;
+    function getVisualState(taller) {
+        switch (taller.idEstado){
+            case 5:
+                return { status: 'completado', label: 'Completado' };
+                break;
+            case 1:
+                return { status: 'proximo', label: 'Próximo' };
+                break;
+            case 2:
+                return { status: 'en-curso', label: 'En curso' };
+                break;
+            case 3:
+                return { status: 'rechazado', label: 'Rechazado' };
+                break;
+            case 4:
+                return { status: 'revision', label: 'En revision' };
+                break;
+            case 6:
+                return { status: 'atrasada', label: 'Atrasada' };
+                break;
+            default:
+                return { status: '', label: '' };
         }
     }
 
-    const renderHistorialTalleres = (historial, filter) => {
-        historyGridContainer.innerHTML = '';
-        
-        if (historial.length === 0) {
-            historyGridContainer.innerHTML = '<p>No hay solicitudes de talleres que coincidan con el filtro seleccionado.</p>';
-            return;
-        }
-
-        historial.forEach(taller => {
-            // Mapear idEstado a etiqueta de estado
-            let estadoDisplay = '';
-            let estadoKey = '';
-            
-            switch(taller.idEstado) {
-                case 2:
-                    estadoDisplay = 'Aceptada';
-                    estadoKey = 'aceptada';
+    async function fetchHistorialTalleres(filtro = 'todos') {
+        historyGridContainer.innerHTML = `<p>${t('workshop.loadingHistory')}</p>`;
+        try {
+            let url=null;
+            switch (filtro){
+                case "todos":
+                    url = `${API_BASE_URL}/solicitudtaller`;
                     break;
-                case 3:
-                    estadoDisplay = 'Rechazado';
-                    estadoKey = 'rechazado';
+                case "completado":
+                    url = `${API_BASE_URL}/getTallerForStatus/5`;
+                break;
+                case "en-curso":
+                    url = `${API_BASE_URL}/getTallerForStatus/2`;
+                break;
+                case "proximo":
+                    url = `${API_BASE_URL}/getTallerForStatus/1`;
                     break;
-                case 4:
-                    estadoDisplay = 'En Revisión';
-                    estadoKey = 'revision';
+                case "rechazado":
+                    url = `${API_BASE_URL}/getTallerForStatus/3`;
                     break;
-                case 5:
-                    estadoDisplay = 'Completado';
-                    estadoKey = 'completado';
+                case "revision":
+                    url = `${API_BASE_URL}/getTallerForStatus/4`;
                     break;
-                default:
-                    estadoDisplay = 'Pendiente';
-                    estadoKey = 'pendiente';
+                case "atrasada":
+                    url = `${API_BASE_URL}/getTallerForStatus/6`;
+                    break;
             }
-            
-            const card = document.createElement('div');
-            card.className = 'history-card';
-            
-            // Obtener el nombre del taller del catálogo
-            const nombreTaller = catalogoTalleres.find(c => c.idTaller === taller.idTaller)?.nombreTaller || `Taller ID: ${taller.idTaller}`;
 
-            card.innerHTML = `
-                <div class="history-card-body">
-                    <p><strong>Taller:</strong> ${nombreTaller}</p>
-                    <p><img src="/Imagenes/user.png" class="icon"> <strong>Agricultor ID:</strong> ${taller.idAgricultor}</p>
-                    <p><img src="/Imagenes/marker.png" class="icon"> <strong>Dirección:</strong> ${taller.direccion}</p>
-                    <div class="expandable-content">
-                        <div class="info-group"><p><strong>Fecha Solicitud:</strong> ${taller.fechaSolicitud.split('T')[0]}</p></div>
-                        <div class="info-group"><p><strong>Fecha Aplicación:</strong> ${taller.fechaAplicarTaller}</p></div>
-                        <div class="info-group"><p><strong>Comentario:</strong> ${taller.comentario || 'N/A'}</p></div>
-                        ${taller.estadoPagoImagen ? `<a href="#" class="view-receipt" data-img-src="${taller.estadoPagoImagen}"><img src="/Imagenes/eye-icon.png" class="icon"> Ver comprobante</a>` : ''}
-                    </div>
-                </div>
-                <div class="history-card-footer">
-                    <a href="#" class="toggle-details-btn">▼ Ver más</a>
-                    <div class="footer-actions">
-                        <button class="btn btn-status status-${estadoKey}" disabled>${estadoDisplay}</button>
-                        ${taller.idEstado === 4 ? `<button class="btn  btn-complete btn-comp" data-solicitud-id="${taller.idSolicitudTaller}">Marcar como Completado</button>` : ''}
-                    </div>
-                </div>`;
-            historyGridContainer.appendChild(card);
-        });
-    };
-    
-    // --- MANEJO DE EVENTOS (Delegación) ---
-    
-    // 1. Alternar vistas y cargar datos
-    document.querySelector('.workshops-nav').addEventListener('click', (e) => {
-        if (e.target.matches('.nav-button')) {
-            document.querySelectorAll('.workshops-nav .nav-button').forEach(btn => btn.classList.remove('active'));
-            e.target.classList.add('active');
-            const view = e.target.dataset.view;
-            document.getElementById('view-capacitaciones').classList.toggle('hidden', view !== 'capacitaciones');
-            document.getElementById('view-historial').classList.toggle('hidden', view !== 'historial');
-            
-            if (view === 'historial') {
-                // Forzar carga de historial al cambiar a la vista
-                document.querySelector('.filter-buttons .filter-btn[data-filter="all"]').click();
-            } else {
-                fetchTalleresDisponibles();
-            }
-        }
-    });
+            const response = await fetchWithAuth(url, { method: 'GET' });
+            if (!response.ok) throw new Error("Error");
+            const allData = await response.json();
 
-    // 2. Filtro de historial
-    document.querySelector('.filter-buttons').addEventListener('click', (e) => {
-        if (e.target.matches('.filter-btn')) {
-            document.querySelectorAll('.filter-buttons .filter-btn').forEach(btn => btn.classList.remove('active'));
-            e.target.classList.add('active');
-            const filterKey = e.target.dataset.filter;
-            const estadoId = filterKey === 'all' ? 0 : (ESTADO_MAP[filterKey] || 0);
-            fetchHistorialTalleres(estadoId);
-        }
-    });
+            const filtradas = allData.filter(solicitud => {
+                const visual = getVisualState(solicitud);
+                if (filtro === 'todos') return true;
+                return visual.status === filtro; 
+            });
 
-    // 3. Edición de catálogo
-    workshopListContainer.addEventListener('click', (e) => {
-        const editButton = e.target.closest('.btn-edit');
-        if (editButton) openModalForEdit(parseInt(editButton.dataset.id));
-    });
+            if (filtradas.length === 0) { historyGridContainer.innerHTML = `<p>${t('workshop.noWorkshops')}</p>`; return; }
 
-    // 4. Botones de Modal
-    document.getElementById('addNewWorkshopBtn').addEventListener('click', openModalForNew);
-    document.getElementById('cancelWorkshop').addEventListener('click', () => closeModal(modal));
-    document.getElementById('saveWorkshop').addEventListener('click', () => workshopForm.requestSubmit());
-    document.getElementById('deleteWorkshopBtn').addEventListener('click', () => { closeModal(modal); openModal(deleteModal); });
-    document.getElementById('cancelDelete').addEventListener('click', () => closeModal(deleteModal));
-    document.getElementById('closeReceipt').addEventListener('click', () => closeModal(receiptModal));
+            historyGridContainer.innerHTML = '';
+            filtradas.forEach(s => {
+                const nombre = catalogoTalleres.find(c => c.idTaller === s.idTaller)?.nombreTaller || `Taller ${s.idTaller}`;
+                const visual = getVisualState(s);
+                const cliente = s.nombreAgricultor || `ID: ${s.idAgricultor}`;
+                const fInicioStr = new Date(s.fechaAplicarTaller).toLocaleDateString('es-ES');
+                const fFinStr = s.fechaFin ? new Date(s.fechaFin).toLocaleDateString('es-ES') : '...';
+                
 
-    // 5. Ver más / Comprobante (Historial)
-    historyGridContainer.addEventListener('click', async (e) => {
-        const toggleLink = e.target.closest('.toggle-details-btn');
-        const receiptLink = e.target.closest('.view-receipt');
-        const completeButton = e.target.closest('.btn-complete');
+                const receiptHTML = s.estadoPagoImagen 
+                    ? `<div style="margin-top:10px;"><img src="/Imagenes/eye.png" style="width:12px; opacity:0.6;"> <a href="#" class="view-receipt-link" data-url="${s.estadoPagoImagen}">${t('workshop.viewReceipt')}</a></div>` 
+                    : '';
 
-        if (toggleLink) {
-            e.preventDefault();
-            const content = toggleLink.closest('.history-card').querySelector('.expandable-content');
-            content.classList.toggle('expanded');
-            toggleLink.innerHTML = content.classList.contains('expanded') ? '▲ Ver menos' : '▼ Ver más';
-        }
-
-        if (receiptLink) {
-            e.preventDefault();
-            document.getElementById('receiptImage').src = receiptLink.dataset.imgSrc;
-            openModal(receiptModal);
-        }
-
-        if (completeButton) {
-            e.preventDefault();
-            const solicitudId = completeButton.dataset.solicitudId;
-            
-            if (confirm('¿Deseas marcar este taller como completado?')) {
-                try {
-                    const response = await fetchWithAuth(`${API_BASE_URL}/solicitudtaller/${solicitudId}/5`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ idEstado: 5 })
+                const cardHTML = `
+                    <div class="workshop-card">
+                        <div class="card-body">
+                            <p class="taller-label">Taller:</p>
+                            <h5 class="taller-title">${nombre}</h5>
+                            <div class="info-row"><img src="/Imagenes/user.png" class="info-icon"><div><span class="info-label">${t('workshop.client')}</span><p class="info-text">${cliente}</p></div></div>
+                            <div class="info-row"><img src="/Imagenes/marker.png" class="info-icon"><div><span class="info-label">${t('workshop.location')}</span><p class="info-text">${s.direccion}</p></div></div>
+                            <div class="expandable-content">
+                                <div class="date-info"><p class="info-text">${t('workshop.startDate')} <br> ${fInicioStr}</p><p class="info-text" style="margin-top:5px;">${t('workshop.endDate')} <br> ${fFinStr}</p></div>
+                                ${receiptHTML}
+                            </div>
+                        </div>
+                        <div class="toggle-btn-container"><button class="toggle-btn"><span class="btn-text">${t('workshop.seeMore')}</span><span class="toggle-icon">▼</span></button></div>
+                        <div class="card-footer footer-${visual.status}">${visual.status === 'completado' ? '✔' : (visual.status === 'en-curso' ? '▶' : visual.status === 'rechazado' ? '⌧' :
+                    '⏱')} ${visual.label}</div>
+                    </div>`;
+                
+                const div = document.createElement('div');
+                div.innerHTML = cardHTML;
+                const cardEl = div.firstElementChild;
+                
+                const toggleBtn = cardEl.querySelector('.toggle-btn');
+                const content = cardEl.querySelector('.expandable-content');
+                const btnText = cardEl.querySelector('.btn-text');
+                toggleBtn.addEventListener('click', () => {
+                    content.classList.toggle('open');
+                    toggleBtn.classList.toggle('open');
+                    btnText.textContent = content.classList.contains('open') ? t('workshop.seeLess') : t('workshop.seeMore');
+                });
+                
+                const link = cardEl.querySelector('.view-receipt-link');
+                if(link) {
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        receiptImage.src = e.target.dataset.url;
+                        openModalFunc(receiptModal);
                     });
+                }
+                
+                historyGridContainer.appendChild(cardEl);
+            });
 
-                    if (!response.ok) {
-                        const errorText = await response.text();
-                        throw new Error(`Error: ${errorText}`);
+        } catch (error) { historyGridContainer.innerHTML = `<p>${t('workshop.error')}</p>`; }
+    }
+
+    async function loadEstadisticas() {
+        const chartCanvas = document.getElementById('talleresChart');
+        if (!chartCanvas) return;
+
+        try {
+            const response = await fetchWithAuth(`${API_BASE_URL}/solicitudtaller/estadisticas`, { method: 'GET' });
+
+            if (!response.ok) throw new Error('Error cargando estadísticas');
+
+            const data = await response.json();
+
+            if (data && data.length > 0) {
+                renderChart(data);
+            } else {
+                chartCanvas.parentElement.innerHTML = '<h4>No hay datos disponibles para el gráfico.</h4>';
+            }
+
+        } catch (error) {
+            console.error("Error estadística:", error);
+            const chartContainer = chartCanvas ? chartCanvas.parentElement : viewEstadisticas;
+            if (chartContainer) chartContainer.innerHTML = '<h4>Error al cargar las estadísticas.</h4>';
+        }
+    }
+
+    function renderChart(data) {
+        const ctx = document.getElementById('talleresChart').getContext('2d');
+
+        const labels = data.map(item => item.nombreTaller);
+        const totalValues = data.map(item => item.total);
+        const completadosValues = data.map(item => item.completados);
+
+        // Destruir la instancia anterior del gráfico si existe
+        if (myChart) {
+            myChart.destroy();
+        }
+
+        myChart = new Chart(ctx, {
+            type: 'bar', // Gráfico de barras
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Total Solicitados',
+                        data: totalValues,
+                        backgroundColor: 'rgba(200, 200, 200, 0.6)',
+                        borderColor: '#999',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Completados',
+                        data: completadosValues,
+                        backgroundColor: 'rgba(28, 110, 62, 0.85)',
+                        borderColor: '#1C6E3E',
+                        borderWidth: 1,
+                        borderRadius: 4
                     }
-
-                    showSuccess('Taller marcado como completado');
-                    const estadoId = ESTADO_MAP['revision'];
-                    fetchHistorialTalleres(estadoId);
-                } catch (error) {
-                    console.error('Error al marcar como completado:', error);
-                    alert(`Error al marcar como completado: ${error.message}`);
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { stepSize: 1 }
+                    }
+                },
+                plugins: {
+                    legend: { display: true, position: 'top' },
+                    tooltip: { mode: 'index', intersect: false }
                 }
             }
+        });
+    }
+
+    document.querySelector('.workshops-nav').addEventListener('click', (e) => {
+        if (e.target.matches('.nav-button')) {
+            document.querySelectorAll('.nav-button').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            const view = e.target.dataset.view;
+
+            document.getElementById('view-capacitaciones').classList.toggle('hidden', view !== 'capacitaciones');
+            document.getElementById('view-historial').classList.toggle('hidden', view !== 'historial');
+            if (viewEstadisticas) viewEstadisticas.classList.toggle('hidden', view !== 'estadisticas');
+            if (view === 'historial') {
+                document.querySelector('.filter-buttons .filter-btn[data-filter="todos"]').click();
+            }else if (view === 'estadisticas') {
+                loadEstadisticas();
+            } else { fetchTalleresDisponibles(); }
         }
     });
+
+    document.querySelector('.filter-buttons').addEventListener('click', (e) => {
+        if (e.target.matches('.filter-btn')) {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            fetchHistorialTalleres(e.target.dataset.filter);
+        }
+    });
+
+    document.getElementById('addNewWorkshopBtn').addEventListener('click', () => {
+        editingWorkshopId = null;
+        workshopForm.reset();
+        document.getElementById('modalTitle').textContent = t('workshop.addNewTitle');
+        document.getElementById('deleteWorkshopBtn').classList.add('hidden');
+        openModalFunc(modal);
+    });
+
+    document.getElementById('cancelWorkshop').addEventListener('click', () => closeModalFunc(modal));
+    document.getElementById('saveWorkshop').addEventListener('click', () => workshopForm.requestSubmit());
     
-    // --- INICIALIZACIÓN ---
-    await loadProfileAndGreeting(); // Saludo dinámico
-    await fetchTalleresDisponibles(); // Cargar catálogo al inicio
+    workshopForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            nombreTaller: workshopForm.elements['workshopName'].value,
+            descripcion: workshopForm.elements['workshopDescription'].value,
+            costo: parseFloat(workshopForm.elements['workshopCost'].value),
+            idEstado: 1
+        };
+        const method = editingWorkshopId ? 'PUT' : 'POST';
+        const url = editingWorkshopId ? `${API_BASE_URL}/talleres/${editingWorkshopId}` : `${API_BASE_URL}/talleres/`;
+        try {
+            await fetchWithAuth(url, { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+            await fetchTalleresDisponibles();
+            closeModalFunc(modal);
+            showSuccess();
+        } catch (err) { alert(err.message); }
+    });
+    
+    workshopListContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-edit');
+        if (btn) {
+            editingWorkshopId = parseInt(btn.dataset.id);
+            const taller = catalogoTalleres.find(x => x.idTaller === editingWorkshopId);
+            if (taller) {
+                workshopForm.elements['workshopName'].value = taller.nombreTaller;
+                workshopForm.elements['workshopDescription'].value = taller.descripcion;
+                workshopForm.elements['workshopCost'].value = taller.costo;
+                document.getElementById('modalTitle').textContent = t('workshop.editTitle');
+                document.getElementById('deleteWorkshopBtn').classList.remove('hidden');
+                openModalFunc(modal);
+            }
+        }
+    });
+
+    document.getElementById('deleteWorkshopBtn').addEventListener('click', () => { closeModalFunc(modal); openModalFunc(deleteModal); });
+    document.getElementById('cancelDelete').addEventListener('click', () => closeModalFunc(deleteModal));
+    document.getElementById('acceptDelete').addEventListener('click', async () => {
+         try {
+            await fetchWithAuth(`${API_BASE_URL}/talleres/${editingWorkshopId}`, { method: 'DELETE' });
+            await fetchTalleresDisponibles();
+            closeModalFunc(deleteModal);
+        } catch (e) { alert(e.message); closeModalFunc(deleteModal); }
+    });
+    
+    if(closeReceipt) closeReceipt.addEventListener('click', () => closeModalFunc(receiptModal));
+
+    await loadProfileAndGreeting();
+    await fetchTalleresDisponibles();
 });

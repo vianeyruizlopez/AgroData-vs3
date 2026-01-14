@@ -3,52 +3,74 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AgroData - Detalle de Proyecto</title>
+    <title data-i18n="nav.projects">AgroData - Detalle de Proyecto</title>
     <link rel="stylesheet" href="proyecto-detalle.css">
+    <link rel="stylesheet" href="../../css/language-selector.css">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
+    <div id="successModal" class="modal-overlay hidden">
+        <div class="modal-content success">
+            <img src="/Imagenes/check-circle.png" alt="Éxito" class="success-icon">
+            <h2 id="successMessage" data-i18n="common.changesSaved">Cambios guardados</h2>
+        </div>
+    </div>
+    
     <div id="info-modal" class="modal-overlay hidden">
         <div class="modal-content">
-            <h3>Editar Información del Proyecto</h3>
+            <h3 data-i18n="project.editProjectInfo">Editar Información del Proyecto</h3>
             <form id="info-form">
                 <div class="form-group">
-                    <label for="info-objetivo">Objetivo (Motivo Asesoría):</label>
+                    <label for="info-objetivo" data-i18n="project.objective">Objetivo (Motivo Asesoría):</label>
                     <textarea id="info-objetivo"></textarea>
                 </div>
                 <div class="form-group">
-                    <label for="info-observaciones">Observaciones (Agrónomo):</label>
+                    <label for="info-observaciones" data-i18n="project.observations">Observaciones (Agrónomo):</label>
                     <textarea id="info-observaciones"></textarea>
                 </div>
             </form>
             <div class="modal-actions">
-                <button id="cancel-info-btn" class="btn btn-secondary">Cancelar</button>
-                <button id="save-info-btn" class="btn btn-primary">Guardar</button>
+                <button id="cancel-info-btn" class="btn btn-secondary" data-i18n="common.cancel">Cancelar</button>
+                <button id="save-info-btn" class="btn btn-primary" data-i18n="common.save">Guardar</button>
             </div>
         </div>
     </div>
 
-    <div id="activity-modal" class="modal-overlay hidden">
+   <div id="activity-modal" class="modal-overlay hidden">
         <div class="modal-content">
-            <h3 id="activity-modal-title">Agregar nueva actividad</h3>
+            <h3 id="activity-modal-title" data-i18n="project.addNewActivity">Agregar nueva actividad</h3>
             <form id="activity-form">
-                <div class="form-group"><label for="activity-name">Nombre de la actividad:</label><input type="text" id="activity-name" required></div>
-                <div class="form-group"><label for="activity-end">Fecha de Vencimiento:</label><input type="date" id="activity-end" required></div>
-                </form>
+                <div class="form-group"><label for="activity-name" data-i18n="project.activityName">Nombre de la actividad:</label><input type="text" id="activity-name" required></div>
+                <div class="form-group"><label for="activity-start" data-i18n="project.startDate">Fecha de Inicio:</label><input type="date" id="activity-start" required></div>
+                <div class="form-group"><label for="activity-end" data-i18n="project.dueDate">Fecha de Vencimiento:</label><input type="date" id="activity-end" required></div>
+            </form>
             <div class="modal-actions">
-                <button id="cancel-activity-btn" class="btn btn-secondary">Cancelar</button>
-                <button id="save-activity-btn" class="btn btn-primary">Guardar</button>
+                <button id="cancel-activity-btn" class="btn btn-secondary" data-i18n="common.cancel">Cancelar</button>
+                <button id="save-activity-btn" class="btn btn-primary" data-i18n="common.save">Guardar</button>
             </div>
         </div>
     </div>
 
     <div id="delete-activity-modal" class="modal-overlay hidden">
         <div class="modal-content">
-            <h2>¿Seguro que desea eliminar esta actividad?</h2>
-            <p>Esta acción no se puede deshacer.</p>
+            <h2 data-i18n="project.confirmDeleteActivity">¿Seguro que desea eliminar esta actividad?</h2>
+            <p data-i18n="modal.cannotUndoAction">Esta acción no se puede deshacer.</p>
             <div class="modal-actions-center">
-                <button id="cancel-delete-btn" class="btn btn-secondary">Cancelar</button>
-                <button id="accept-delete-btn" class="btn btn-danger">Eliminar</button>
+                <button id="cancel-delete-btn" class="btn btn-secondary" data-i18n="common.cancel">Cancelar</button>
+                <button id="accept-delete-btn" class="btn btn-danger" data-i18n="common.delete">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="evidence-modal" class="modal-overlay hidden">
+        <div class="modal-content large">
+            <h3 data-i18n="project.activityEvidence">Evidencia de la Actividad</h3>
+            <div style="text-align: center; margin: 20px 0;">
+                <img id="evidence-image-full" src="" alt="Evidencia" style="max-width: 100%; max-height: 70vh; border-radius: 8px; border: 1px solid #ddd;">
+            </div>
+            <p id="evidence-desc-text" style="color: #555; font-style: italic;"></p>
+            <div class="modal-actions-center">
+                <button id="close-evidence-btn" class="btn btn-primary" data-i18n="common.close">Cerrar</button>
             </div>
         </div>
     </div>
@@ -56,45 +78,50 @@
     <div class="page-wrapper">
         <header class="top-header">
             <div class="logo-container"><img src="/Imagenes/log2.png" alt="Logo" class="logo"><h1>AgroData</h1></div>
-            <div class="welcome-message"><h2 id="welcomeMessage">Cargando...</h2></div>
+            <div class="welcome-message"><h2 id="welcomeMessage" data-i18n="welcome.user">Bienvenido, Usuario</h2></div>
         </header>
 
         <nav class="navbar">
             <ul>
-                <li><a href="/paginas/inicio/inicio.html"><img src="/Imagenes/home.png" class="nav-icon"> Inicio</a></li>
-                <li><a href="/paginas/perfil/perfil.html"><img src="/Imagenes/user.png" class="nav-icon"> Perfil</a></li>
-                <li><a href="/paginas/clientes/clientes.html"><img src="/Imagenes/employees.png" class="nav-icon"> Clientes</a></li>
-                <li class="active"><a href="proyectos.html"><img src="/Imagenes/tree-sapling.png" class="nav-icon"> Proyectos</a></li>
-                <li><a href="/paginas/talleres/talleres.html"><img src="/Imagenes/wrench-alt.png" class="nav-icon"> Talleres</a></li>
-                <li><a href="/paginas/solicitudes/solicitudes.html"><img src="/Imagenes/ballot-check.png" class="nav-icon"> Solicitudes</a></li>
+                <li><a href="/paginas/inicio/inicio.html"><img src="/Imagenes/home.png" class="nav-icon"> <span data-i18n="nav.home">Inicio</span></a></li>
+                <li><a href="/paginas/perfil/perfil.html"><img src="/Imagenes/user.png" class="nav-icon"> <span data-i18n="nav.profile">Perfil</span></a></li>
+                <li><a href="/paginas/clientes/clientes.html"><img src="/Imagenes/employees.png" class="nav-icon"> <span data-i18n="nav.clients">Clientes</span></a></li>
+                <li class="active"><a href="proyectos.html"><img src="/Imagenes/tree-sapling.png" class="nav-icon"> <span data-i18n="nav.projects">Proyectos</span></a></li>
+                <li><a href="/paginas/talleres/talleres.html"><img src="/Imagenes/wrench-alt.png" class="nav-icon"> <span data-i18n="nav.workshops">Talleres</span></a></li>
+                <li><a href="/paginas/solicitudes/solicitudes.html"><img src="/Imagenes/ballot-check.png" class="nav-icon"> <span data-i18n="nav.requests">Solicitudes</span></a></li>
             </ul>
         </nav>
 
         <main class="main-content">
             <div id="project-container" class="project-container">
-                <div class="project-header">
-                    <a href="proyectos.html" class="btn btn-secondary">← Regresar</a>
-                    <h2 id="project-title">Cargando proyecto...</h2>
+                
+                <div class="project-header" style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; align-items: center; gap: 20px;">
+                        <a href="proyectos.html" class="btn btn-secondary" data-i18n="common.back">← Regresar</a>
+                        <h2 id="project-title" style="margin: 0;" data-i18n="common.loading">Cargando...</h2>
+                    </div>
+                    <button id="btn-complete-project" class="btn btn-primary hidden" data-i18n="project.finishProject">Finalizar Proyecto</button>
                 </div>
                 <div class="tab-navigation">
-                    <button class="tab-btn active" data-tab="info">Información del proyecto</button>
-                    <button class="tab-btn" data-tab="actividades">Actividades</button>
-                    <button class="tab-btn" data-tab="reporte">Reporte</button>
+                    <button class="tab-btn active" data-tab="info" data-i18n="project.projectInfo">Información del proyecto</button>
+                    <button class="tab-btn" data-tab="actividades" data-i18n="project.activities">Actividades</button>
+                    <button class="tab-btn" data-tab="reporte" data-i18n="project.report">Reporte</button>
                 </div>
                 
                 <div id="info-view" class="tab-content">
-                    <p>Cargando información...</p>
+                    <p data-i18n="loading.info">Cargando información...</p>
                 </div>
                 <div id="actividades-view" class="tab-content hidden">
-                    <p>Cargando actividades...</p>
+                    <p data-i18n="loading.activities">Cargando actividades...</p>
                 </div>
                 <div id="reporte-view" class="tab-content hidden">
-                    <p>Cargando reporte...</p>
+                    <p data-i18n="loading.report">Cargando reporte...</p>
                 </div>
             </div>
         </main>
     </div>
-    
+    <script src="../../js/i18n.js"></script>
+    <script src="../../api-url.js"></script>
     <script src="proyecto-detalle.js"></script>
 </body>
 </html>
